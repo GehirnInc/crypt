@@ -54,10 +54,15 @@ const (
 	MD5                     // import github.com/GehirnInc/crypt/md5_crypt
 	SHA256                  // import github.com/GehirnInc/crypt/sha256_crypt
 	SHA512                  // import github.com/GehirnInc/crypt/sha512_crypt
+	DES                     // import github.com/GehirnInc/crypt/des_crypt
 	maxCrypt
 )
 
-var crypts = make([]func() Crypter, maxCrypt)
+var (
+	crypts             = make([]func() Crypter, maxCrypt)
+	cryptPrefixes      = make([]string, maxCrypt)
+	fallbackValidators = make([]func(string) bool, maxCrypt)
+)
 
 // New returns new Crypter making the Crypt c.
 // New panics if the Crypt c is unavailable.
@@ -76,8 +81,6 @@ func (c Crypt) Available() bool {
 	return c > 0 && c < maxCrypt && crypts[c] != nil
 }
 
-var cryptPrefixes = make([]string, maxCrypt)
-
 // RegisterCrypt registers a function that returns a new instance of the given
 // crypt function. This is intended to be called from the init function in
 // packages that implement crypt functions.
@@ -89,17 +92,33 @@ func RegisterCrypt(c Crypt, f func() Crypter, prefix string) {
 	cryptPrefixes[c] = prefix
 }
 
+// RegisterFallback registers a fallback validator function for prefixless
+// crypt functions (such as traditional DES crypt).
+func RegisterFallback(c Crypt, f func() Crypter, validator func(string) bool) {
+	if c >= maxCrypt {
+		panic("crypt: RegisterFallback of unknown crypt function")
+	}
+	crypts[c] = f
+	fallbackValidators[c] = validator
+}
+
 // New returns a new crypter.
 func New(c Crypt) Crypter {
 	return c.New()
 }
 
-// IsHashSupported returns true if hashedKey has a supported prefix.
+// IsHashSupported returns true if hashedKey has a supported prefix or matches a registered fallback validator.
 // NewFromHash will not panic for this hashedKey
 func IsHashSupported(hashedKey string) bool {
 	for i := range cryptPrefixes {
 		prefix := cryptPrefixes[i]
-		if crypts[i] != nil && strings.HasPrefix(hashedKey, prefix) {
+		if prefix != "" && crypts[i] != nil && strings.HasPrefix(hashedKey, prefix) {
+			return true
+		}
+	}
+	for i := range fallbackValidators {
+		v := fallbackValidators[i]
+		if v != nil && crypts[i] != nil && v(hashedKey) {
 			return true
 		}
 	}
@@ -107,11 +126,18 @@ func IsHashSupported(hashedKey string) bool {
 	return false
 }
 
-// NewFromHash returns a new Crypter using the prefix in the given hashed key.
+// NewFromHash returns a new Crypter using the prefix in the given hashed key, or matching fallback validator.
 func NewFromHash(hashedKey string) Crypter {
 	for i := range cryptPrefixes {
 		prefix := cryptPrefixes[i]
-		if crypts[i] != nil && strings.HasPrefix(hashedKey, prefix) {
+		if prefix != "" && crypts[i] != nil && strings.HasPrefix(hashedKey, prefix) {
+			crypt := Crypt(uint(i))
+			return crypt.New()
+		}
+	}
+	for i := range fallbackValidators {
+		v := fallbackValidators[i]
+		if v != nil && crypts[i] != nil && v(hashedKey) {
 			crypt := Crypt(uint(i))
 			return crypt.New()
 		}
