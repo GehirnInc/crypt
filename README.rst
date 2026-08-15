@@ -10,6 +10,13 @@ hashing algorithms to Go and to provide a simple and consistent interface to
 each of them. As every hashing method is implemented in pure Go, this library
 should be as portable as Go itself.
 
+Supported Algorithms:
+- Traditional DES (13-character standard UNIX crypt(3))
+- MD5-crypt ($1$)
+- Apache APR1 ($apr1$)
+- SHA-256-crypt ($5$)
+- SHA-512-crypt ($6$)
+
 All hashing methods come with a test suite which verifies their operation
 against itself as well as the output of other password hashing implementations
 to ensure compatibility with them.
@@ -38,20 +45,28 @@ Usage
 
     	"github.com/GehirnInc/crypt"
     	_ "github.com/GehirnInc/crypt/sha256_crypt"
+    	_ "github.com/GehirnInc/crypt/des_crypt"
     )
 
     func main() {
-    	crypt := crypt.SHA256.New()
-    	ret, _ := crypt.Generate([]byte("secret"), []byte("$5$salt"))
+    	// SHA256 crypt example
+    	shaCrypt := crypt.SHA256.New()
+    	ret, _ := shaCrypt.Generate([]byte("secret"), []byte("$5$salt"))
     	fmt.Println(ret)
 
-    	err := crypt.Verify(ret, []byte("secret"))
+    	err := shaCrypt.Verify(ret, []byte("secret"))
     	fmt.Println(err)
 
-    	// Output:
-    	// $5$salt$kpa26zwgX83BPSR8d7w93OIXbFt/d3UOTZaAu5vsTM6
-    	// <nil>
+    	// Traditional DES crypt example (for legacy verification)
+    	desCrypt := crypt.DES.New()
+    	desHash, _ := desCrypt.Generate([]byte("foob"), []byte("ar"))
+    	fmt.Println(desHash) // arlEKn0OzVJn.
     }
+
+Security Note
+-------------
+Traditional DES-based crypt(3) is cryptographically obsolete and provided exclusively
+for backwards compatibility, legacy password verification, and data migration.
 
 Documentation
 -------------
